@@ -6,7 +6,64 @@
  */ 
 
 /* ── 全域設定 ─────────────────────────────────────────────── */ 
-const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyymH4_8hdi1SmccV6-m8hMsVJhkdEHDBtci9kluH_gb-37ERTX-JL4OOE_z7od6fSgUw/exec"; 
+const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyymH4_8hdi1SmccV6-m8hMsVJhkdEHDBtci9kluH_gb-37ERTX-JL4OOE_z7od6fSgUw/exec";
+
+// 巡堂紀錄 Apps Script Web App 網址：部署後將網址貼在下方引號內
+const PATROL_LOG_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw4yDSIqCicuF_n7jVU2F277Nt9BnLs-ZBLMdS61DRk1BmiY9V3iRs3XMVdJJo7W_U3/exec';
+
+function openPatrolRecordForm(day, period, className, subjectTeacher) {
+    if (!patrolAuthenticated || !currentPatrolOfficer) {
+        alert('請先登入巡堂人員帳號。');
+        return;
+    }
+    if (!PATROL_LOG_WEB_APP_URL || PATROL_LOG_WEB_APP_URL.includes('請填入')) {
+        alert('請先將巡堂紀錄 Apps Script 部署網址填入 app.js 的 PATROL_LOG_WEB_APP_URL。');
+        return;
+    }
+
+    const params = new URLSearchParams({
+        officer: currentPatrolOfficer,
+        day: `星期${DAYS[day - 1]}`,
+        period: String(period),
+        className: className,
+        subjectTeacher: subjectTeacher
+    });
+    window.open(`${PATROL_LOG_WEB_APP_URL}?${params.toString()}`, '_blank', 'noopener');
+}
+
+// 開啟巡堂紀錄查詢網頁（沿用同一個 Apps Script Web App）
+
+
+function openPatrolLogQuery() {
+    // 確認巡堂人員已登入
+    if (!patrolAuthenticated || !currentPatrolOfficer) {
+        alert('請先登入巡堂人員帳號。');
+        return;
+    }
+
+    if (!PATROL_LOG_WEB_APP_URL ||
+        PATROL_LOG_WEB_APP_URL.includes('請填入')) {
+        alert('尚未設定巡堂紀錄 Apps Script 部署網址。');
+        return;
+    }
+
+    // 組合查詢頁網址
+    const url = new URL(PATROL_LOG_WEB_APP_URL);
+
+    // 指定開啟查詢頁
+    url.searchParams.set('view', 'records');
+
+    // ★ 關鍵修正：傳送目前登入人員身分
+    url.searchParams.set('officer', currentPatrolOfficer);
+
+    console.log('目前登入巡堂人員：', currentPatrolOfficer);
+    console.log('即將開啟巡堂紀錄查詢：', url.toString());
+
+    window.location.href = url.toString();
+}
+
+
+ 
 
 /* ── 全域狀態 ─────────────────────────────────────────────── */ 
 let scheduleData          = [];   // 儲存解析後的 CSV 全部課表資料陣列
@@ -18,6 +75,16 @@ let navHistory            = [];   // 儲存頁面導航歷史紀錄的陣列 [{t
 let classGroups           = {};   // 儲存班級分類（七年級、八年級等）的物件
 let subjectTeachers       = {};   // 儲存科目對應教師清單 Mapping 的物件
 let currentDisplayedClass = '';   // 紀錄目前畫面上顯示的班級名稱
+
+// 巡堂課表獨立登入狀態與人員對照
+let patrolAuthenticated = false;
+let currentPatrolOfficer = '';
+const PATROL_ACCOUNTS = Object.freeze({
+    '1100': '校長', '1101': '教務主任', '1102': '教學組長',
+    '1201': '學務主任', '1202': '生教組長', '1301': '輔導主任',
+    '1401': '總務主任'
+});
+
 
 const PERIODS_ALL   = [0, 1, 2, 3, 4, 5, 6, 7, 8]; // 定義所有節次陣列 (0=早自習, 1~8=第1~8節)
 const DAYS          = ['一', '二', '三', '四', '五']; // 定義星期名稱陣列
@@ -115,7 +182,9 @@ function showQueryView() {
     showView('queryView'); 
 } 
 
-function logout() { 
+function logout() {
+    patrolAuthenticated = false;
+    currentPatrolOfficer = '';
     isLoggedIn   = false; 
     scheduleData = []; 
     homeroomData = {}; 
@@ -516,7 +585,107 @@ function populateGradeSelect(selId, classes) {
 /* ═══════════════════════════════════════════════════════════
     Tab 切換
 ═══════════════════════════════════════════════════════════ */ 
+/* 巡堂課表獨立密碼驗證介面 */
+function ensurePatrolAuthUI() {
+    if (!document.getElementById('patrolAuthStyle')) {
+        const style = document.createElement('style');
+        style.id = 'patrolAuthStyle';
+        style.textContent = `
+            #patrolAuthOverlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55)}
+            #patrolAuthOverlay.show{display:flex}
+            #patrolAuthCard{width:min(100%,390px);box-sizing:border-box;background:#fff;border-radius:18px;padding:28px 24px;box-shadow:0 18px 55px rgba(0,0,0,.22)}
+            #patrolAuthCard h3{margin:0 0 8px;color:#0369a1;font-size:1.35rem}
+            #patrolAuthCard p{margin:0 0 18px;color:#64748b}
+            #patrolPassword{box-sizing:border-box;width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:9px;font-size:1.1rem;letter-spacing:.18em;text-align:center}
+            #patrolAuthError{min-height:24px;color:#dc2626;margin-top:8px;font-size:.92rem}
+            #patrolAuthSubmit{width:100%;border:0;border-radius:9px;padding:13px;color:white;background:#0284c7;font-size:1rem;font-weight:700;cursor:pointer}
+            #patrolUserBadge{display:inline-flex;margin:0 0 14px;padding:8px 13px;border-radius:999px;color:#075985;background:#e0f2fe;font-weight:700}
+        `;
+        document.head.appendChild(style);
+    }
+    if (!document.getElementById('patrolAuthOverlay')) {
+        const overlay = document.createElement('div');
+        overlay.id = 'patrolAuthOverlay';
+        overlay.innerHTML = `
+            <form id="patrolAuthCard" autocomplete="off">
+                <h3>巡堂課表人員登入</h3>
+                <p>請輸入巡堂人員專屬密碼，登入後即可查詢巡堂課表。</p>
+                <input id="patrolPassword" type="password" inputmode="numeric" maxlength="4"
+                    pattern="[0-9]{4}" placeholder="請輸入密碼" autocomplete="off" required>
+                <div id="patrolAuthError" role="alert"></div>
+                <button id="patrolAuthSubmit" type="submit">登入巡堂查詢</button>
+            </form>`;
+        document.body.appendChild(overlay);
+        document.getElementById('patrolAuthCard').addEventListener('submit', event => {
+            event.preventDefault();
+            const pwd = document.getElementById('patrolPassword').value.trim();
+            const officer = PATROL_ACCOUNTS[pwd];
+            const error = document.getElementById('patrolAuthError');
+            if (!officer) {
+                error.textContent = '密碼錯誤，請確認後重新輸入。';
+                document.getElementById('patrolPassword').select();
+                return;
+            }
+            patrolAuthenticated = true;
+            currentPatrolOfficer = officer;
+            error.textContent = '';
+            overlay.classList.remove('show');
+            document.getElementById('patrolPassword').value = '';
+            updatePatrolOfficerBadge();
+            switchTab('patrol');
+        });
+    }
+    updatePatrolOfficerBadge();
+}
+
+function updatePatrolOfficerBadge() {
+    const panel = document.getElementById('panelPatrol');
+    if (!panel) return;
+
+    // 人員資訊與查詢按鈕共用同一列，按鈕位於原畫面紅框位置
+    let bar = document.getElementById('patrolHeaderBar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'patrolHeaderBar';
+        bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:100%;margin:0 0 16px;';
+        panel.insertBefore(bar, panel.firstChild);
+    }
+
+    let badge = document.getElementById('patrolUserBadge');
+    if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'patrolUserBadge';
+        badge.style.cssText = 'display:inline-flex;margin:0;padding:8px 13px;border-radius:999px;color:#075985;background:#e0f2fe;font-weight:700;';
+        bar.appendChild(badge);
+    }
+    badge.textContent = currentPatrolOfficer ? `巡堂人員：${currentPatrolOfficer}` : '巡堂人員：尚未登入';
+
+    let queryBtn = document.getElementById('patrolLogQueryBtn');
+    if (!queryBtn) {
+        queryBtn = document.createElement('button');
+        queryBtn.id = 'patrolLogQueryBtn';
+        queryBtn.type = 'button';
+        queryBtn.textContent = '📋 巡堂紀錄查詢';
+        queryBtn.style.cssText = 'border:2px solid #0284c7;border-radius:9px;padding:9px 18px;background:#fff;color:#0284c7;font-size:16px;font-weight:700;cursor:pointer;';
+        queryBtn.addEventListener('click', openPatrolLogQuery);
+        bar.appendChild(queryBtn);
+    }
+    queryBtn.disabled = !patrolAuthenticated;
+    queryBtn.style.opacity = patrolAuthenticated ? '1' : '.55';
+    queryBtn.style.cursor = patrolAuthenticated ? 'pointer' : 'not-allowed';
+}
+
+function openPatrolAuth() {
+    ensurePatrolAuthUI();
+    const overlay = document.getElementById('patrolAuthOverlay');
+    const error = document.getElementById('patrolAuthError');
+    if (error) error.textContent = '';
+    if (overlay) overlay.classList.add('show');
+    document.getElementById('patrolPassword')?.focus();
+}
+
 function switchTab(tab) {
+    if (tab === 'patrol' && !patrolAuthenticated) { openPatrolAuth(); return; }
     const tabs = {
         class: ['tabClass', 'panelClass'],
         teacher: ['tabTeacher', 'panelTeacher'],
@@ -622,6 +791,7 @@ function submitTeacherQuery() {
    巡堂課表查詢：讀取 teachername、s{星期}{節次}、c{星期}{節次}
 ═══════════════════════════════════════════════════════════ */
 function submitPatrolQuery() {
+    if (!patrolAuthenticated) { openPatrolAuth(); return; }
     const day = Number(document.getElementById('patrolDaySelect')?.value || 0);
     const period = Number(document.getElementById('patrolPeriodSelect')?.value || 0);
     const errorEl = document.getElementById('patrolError');
@@ -666,6 +836,7 @@ function formatPatrolClassName(className, grade) {
 }
 
 function displayPatrolSchedule(day, period) {
+    if (!patrolAuthenticated) { openPatrolAuth(); return; }
     const gradeBuckets = { 7: new Map(), 8: new Map(), 9: new Map() };
     scheduleData.forEach(row => {
         const subject = String(row[`s${day}${period}`] || '').trim();
@@ -721,7 +892,15 @@ function displayPatrolSchedule(day, period) {
             const item = ordered[g][i];
             if (!item) table += '<td class="td-empty"></td><td class="td-empty"></td>';
             else {
-                table += `<td class="patrol-class grade-${g}-cell">${escText(formatPatrolClassName(item[0], g))}</td>`;
+                const displayClass = formatPatrolClassName(item[0], g);
+                const subjectTeacherText = [...item[1]].sort().join('；');
+                table += `<td class="patrol-class grade-${g}-cell">
+                    <button type="button" class="patrol-record-link"
+                      onclick="openPatrolRecordForm(${day}, ${period}, '${escJsParam(displayClass)}', '${escJsParam(subjectTeacherText)}')"
+                      style="border:0;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;padding:6px 3px;">
+                      ${escText(displayClass)}<span style="display:block;font-size:11px;font-weight:500;opacity:.72;">＋巡堂紀錄</span>
+                    </button>
+                </td>`;
                 table += `<td class="patrol-detail">${[...item[1]].sort().map(escText).join('<br>')}</td>`;
             }
         });
@@ -730,7 +909,7 @@ function displayPatrolSchedule(day, period) {
     if (!maxRows) table += '<tr><td colspan="6" class="patrol-no-data">此星期及節次沒有七至九年級課程資料</td></tr>';
     table += '</tbody></table>';
 
-    if (scheduleTitle) scheduleTitle.textContent = `巡堂課表｜星期${DAYS[day - 1]}｜第${period}節`;
+    if (scheduleTitle) scheduleTitle.textContent = `巡堂課表｜${currentPatrolOfficer}｜星期${DAYS[day - 1]}｜第${period}節`;
     if (scheduleTableContainer) scheduleTableContainer.innerHTML = table;
     ['prevClassBtn', 'nextClassBtn'].forEach(id => {
         const btn = document.getElementById(id);
@@ -1143,8 +1322,9 @@ ${tableHTML}
 /* ═══════════════════════════════════════════════════════════
     初始化與全域事件監聽
 ═══════════════════════════════════════════════════════════ */ 
-document.addEventListener('DOMContentLoaded', () => { 
-    initDomReferences(); 
+document.addEventListener('DOMContentLoaded', () => {
+    initDomReferences();
+    ensurePatrolAuthUI(); 
     initViewCounter(); 
 
     const schoolName = (typeof CONFIG !== 'undefined' && CONFIG.SCHOOL_NAME) ? CONFIG.SCHOOL_NAME : '民雄國中'; 
