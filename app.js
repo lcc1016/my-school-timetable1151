@@ -633,6 +633,7 @@ function ensurePatrolAuthUI() {
             document.getElementById('patrolPassword').value = '';
             updatePatrolOfficerBadge();
             switchTab('patrol');
+            applyPatrolDefaultNow();
         });
     }
     updatePatrolOfficerBadge();
@@ -790,6 +791,87 @@ function submitTeacherQuery() {
 /* ═══════════════════════════════════════════════════════════
    巡堂課表查詢：讀取 teachername、s{星期}{節次}、c{星期}{節次}
 ═══════════════════════════════════════════════════════════ */
+/* 依當下時間預設巡堂星期與節次：
+   上課中→該節；下課→下一節；午休→第5節；早自習/第1節前→第1節；
+   第8節結束後→第8節；週末→週一第1節 */
+function getPatrolDefaultByTime(now) {
+    const d = now || new Date();
+    const dow = d.getDay(); // 0=週日, 6=週六
+    if (dow === 0 || dow === 6) return { day: 1, period: 1, status: 'weekend' };
+    const day = dow; // 週一=1 ... 週五=5
+    const mins = d.getHours() * 60 + d.getMinutes();
+    const toMins = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+    const times = (typeof CONFIG !== 'undefined' && CONFIG.PERIOD_TIMES) || {};
+    const lunch = times.lunch;
+    if (lunch && mins >= toMins(lunch.start) && mins < toMins(lunch.end)) {
+        return { day, period: 5, status: 'lunch' };
+    }
+    for (let p = 1; p <= 8; p++) {
+        const t = times[p];
+        if (!t) continue;
+        if (mins < toMins(t.start)) return { day, period: p, status: p === 1 ? 'beforeFirst' : 'break' };
+        if (mins < toMins(t.end)) return { day, period: p, status: 'inClass' };
+    }
+    return { day, period: 8, status: 'afterSchool' };
+}
+
+function applyPatrolDefaultNow() {
+    const now = new Date();
+    const def = getPatrolDefaultByTime(now);
+    const daySel = document.getElementById('patrolDaySelect');
+    const periodSel = document.getElementById('patrolPeriodSelect');
+    if (daySel) daySel.value = String(def.day);
+    if (periodSel) periodSel.value = String(def.period);
+    const errorEl = document.getElementById('patrolError');
+    if (errorEl) errorEl.textContent = '';
+
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+    const nowText = `週${dayNames[now.getDay()]} ${hh}:${mm}`;
+    let hint;
+    if (def.status === 'weekend') {
+        hint = `今天是${nowText}，非上課日，已預設為星期一第1節，可自行更改查詢。`;
+    } else if (def.status === 'afterSchool') {
+        hint = `現在是${nowText}，已放學（非上課時間），已預設為星期${DAYS[def.day - 1]}第8節，可自行更改查詢。`;
+    } else if (def.status === 'lunch') {
+        hint = `已依現在時間 ${nowText}（午休）預設為星期${DAYS[def.day - 1]}第5節，可自行更改查詢。`;
+    } else if (def.status === 'break') {
+        hint = `已依現在時間 ${nowText}（下課時間）預設為下一節：星期${DAYS[def.day - 1]}第${def.period}節，可自行更改查詢。`;
+    } else if (def.status === 'beforeFirst') {
+        hint = `已依現在時間 ${nowText} 預設為星期${DAYS[def.day - 1]}第1節，可自行更改查詢。`;
+    } else {
+        hint = `已依現在時間 ${nowText} 預設為星期${DAYS[def.day - 1]}第${def.period}節，可自行更改查詢。`;
+    }
+
+    // 查詢面板內的小提示（返回查詢頁時仍看得到）
+    const panel = document.getElementById('panelPatrol');
+    if (panel) {
+        let hintEl = document.getElementById('patrolDefaultHint');
+        if (!hintEl) {
+            hintEl = document.createElement('div');
+            hintEl.id = 'patrolDefaultHint';
+            hintEl.style.cssText = 'margin:0 0 14px;padding:9px 13px;border-radius:9px;background:#fef9c3;color:#854d0e;font-size:.95rem;';
+            const grid = panel.querySelector('.query-grid-2');
+            if (grid) panel.insertBefore(hintEl, grid); else panel.appendChild(hintEl);
+        }
+        hintEl.textContent = `🕐 ${hint}`;
+    }
+
+    navHistory = [];
+    incrementViewCounter();
+    displayPatrolSchedule(def.day, def.period);
+
+    // 結果頁上方也顯示同一行提示
+    const container = document.getElementById('scheduleTableContainer');
+    if (container) {
+        const banner = document.createElement('div');
+        banner.style.cssText = 'margin:0 0 12px;padding:9px 13px;border-radius:9px;background:#fef9c3;color:#854d0e;font-size:.95rem;text-align:left;';
+        banner.textContent = `🕐 ${hint}（按「回查詢頁」可改星期與節次）`;
+        container.insertBefore(banner, container.firstChild);
+    }
+}
+
 function submitPatrolQuery() {
     if (!patrolAuthenticated) { openPatrolAuth(); return; }
     const day = Number(document.getElementById('patrolDaySelect')?.value || 0);
