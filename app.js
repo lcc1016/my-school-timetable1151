@@ -76,14 +76,11 @@ let classGroups           = {};   // 儲存班級分類（七年級、八年級�
 let subjectTeachers       = {};   // 儲存科目對應教師清單 Mapping 的物件
 let currentDisplayedClass = '';   // 紀錄目前畫面上顯示的班級名稱
 
-// 巡堂課表獨立登入狀態與人員對照
+// 巡堂課表獨立登入狀態
+// 代碼不寫在前端：由計數器 Apps Script 查試算表「巡堂代碼」工作表驗證
+// （更新代碼優先，未更改者用原代碼；英文字母不分大小寫）
 let patrolAuthenticated = false;
 let currentPatrolOfficer = '';
-const PATROL_ACCOUNTS = Object.freeze({
-    '1100': '校長', '1101': '教務主任', '1102': '教學組長',
-    '1201': '學務主任', '1202': '生教組長', '1301': '輔導主任',
-    '1401': '總務主任'
-});
 
 
 const PERIODS_ALL   = [0, 1, 2, 3, 4, 5, 6, 7, 8]; // 定義所有節次陣列 (0=早自習, 1~8=第1~8節)
@@ -585,20 +582,40 @@ function populateGradeSelect(selId, classes) {
 /* ═══════════════════════════════════════════════════════════
     Tab 切換
 ═══════════════════════════════════════════════════════════ */ 
-/* 巡堂課表獨立密碼驗證介面 */
+/* 巡堂課表獨立代碼驗證介面 */
+function normalizePatrolCode(code) {
+    return String(code || '').trim().toUpperCase();
+}
+
+function isValidPatrolCode(code) {
+    return /^[A-Z0-9]{4,6}$/.test(normalizePatrolCode(code));
+}
+
+// 呼叫計數器 Apps Script 的巡堂代碼功能（patrolLogin / changePatrolCode）
+async function patrolCodeApi(params) {
+    const url = `${GAS_WEB_APP_URL}?${new URLSearchParams(params).toString()}`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+}
+
 function ensurePatrolAuthUI() {
     if (!document.getElementById('patrolAuthStyle')) {
         const style = document.createElement('style');
         style.id = 'patrolAuthStyle';
         style.textContent = `
-            #patrolAuthOverlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55)}
-            #patrolAuthOverlay.show{display:flex}
-            #patrolAuthCard{width:min(100%,390px);box-sizing:border-box;background:#fff;border-radius:18px;padding:28px 24px;box-shadow:0 18px 55px rgba(0,0,0,.22)}
-            #patrolAuthCard h3{margin:0 0 8px;color:#0369a1;font-size:1.35rem}
-            #patrolAuthCard p{margin:0 0 18px;color:#64748b}
-            #patrolPassword{box-sizing:border-box;width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:9px;font-size:1.1rem;letter-spacing:.18em;text-align:center}
-            #patrolAuthError{min-height:24px;color:#dc2626;margin-top:8px;font-size:.92rem}
-            #patrolAuthSubmit{width:100%;border:0;border-radius:9px;padding:13px;color:white;background:#0284c7;font-size:1rem;font-weight:700;cursor:pointer}
+            #patrolAuthOverlay,#patrolCodeChangeOverlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55)}
+            #patrolAuthOverlay.show,#patrolCodeChangeOverlay.show{display:flex}
+            #patrolAuthCard,#patrolCodeChangeCard{width:min(100%,390px);box-sizing:border-box;background:#fff;border-radius:18px;padding:28px 24px;box-shadow:0 18px 55px rgba(0,0,0,.22)}
+            #patrolAuthCard h3,#patrolCodeChangeCard h3{margin:0 0 8px;color:#0369a1;font-size:1.35rem}
+            #patrolAuthCard p,#patrolCodeChangeCard p{margin:0 0 18px;color:#64748b}
+            #patrolCodeChangeCard label{display:block;margin:0 0 6px;color:#334155;font-weight:700}
+            .patrol-code-input{box-sizing:border-box;width:100%;padding:13px 14px;margin:0 0 12px;border:1px solid #cbd5e1;border-radius:9px;font-size:1.1rem;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+            #patrolAuthError,#patrolCodeChangeError{min-height:24px;color:#dc2626;margin-top:8px;font-size:.92rem}
+            #patrolCodeChangeSuccess{min-height:24px;color:#15803d;margin-top:8px;font-size:.92rem;font-weight:700}
+            #patrolAuthSubmit,#patrolCodeChangeSubmit{width:100%;border:0;border-radius:9px;padding:13px;color:white;background:#0284c7;font-size:1rem;font-weight:700;cursor:pointer}
+            #patrolAuthSubmit:disabled,#patrolCodeChangeSubmit:disabled{opacity:.55;cursor:not-allowed}
+            #patrolCodeChangeCancel{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:12px;margin-top:10px;color:#334155;background:#fff;font-size:1rem;font-weight:700;cursor:pointer}
             #patrolUserBadge{display:inline-flex;margin:0 0 14px;padding:8px 13px;border-radius:999px;color:#075985;background:#e0f2fe;font-weight:700}
         `;
         document.head.appendChild(style);
@@ -609,31 +626,49 @@ function ensurePatrolAuthUI() {
         overlay.innerHTML = `
             <form id="patrolAuthCard" autocomplete="off">
                 <h3>巡堂課表人員登入</h3>
-                <p>請輸入巡堂人員專屬密碼，登入後即可查詢巡堂課表。</p>
-                <input id="patrolPassword" type="password" inputmode="numeric" maxlength="4"
-                    pattern="[0-9]{4}" placeholder="請輸入密碼" autocomplete="off" required>
+                <p>請輸入巡堂人員專屬代碼（英數字4–6碼），登入後即可查詢巡堂課表。</p>
+                <input id="patrolPassword" class="patrol-code-input" type="password" maxlength="6"
+                    pattern="[A-Za-z0-9]{4,6}" placeholder="請輸入代碼" autocomplete="off"
+                    autocapitalize="characters" spellcheck="false" required>
                 <div id="patrolAuthError" role="alert"></div>
                 <button id="patrolAuthSubmit" type="submit">登入巡堂查詢</button>
             </form>`;
         document.body.appendChild(overlay);
-        document.getElementById('patrolAuthCard').addEventListener('submit', event => {
+        document.getElementById('patrolAuthCard').addEventListener('submit', async event => {
             event.preventDefault();
-            const pwd = document.getElementById('patrolPassword').value.trim();
-            const officer = PATROL_ACCOUNTS[pwd];
+            const input = document.getElementById('patrolPassword');
+            const submitBtn = document.getElementById('patrolAuthSubmit');
             const error = document.getElementById('patrolAuthError');
-            if (!officer) {
-                error.textContent = '密碼錯誤，請確認後重新輸入。';
-                document.getElementById('patrolPassword').select();
+            const code = normalizePatrolCode(input.value);
+            if (!isValidPatrolCode(code)) {
+                error.textContent = '代碼格式不正確，請輸入英數字4–6碼。';
+                input.select();
                 return;
             }
-            patrolAuthenticated = true;
-            currentPatrolOfficer = officer;
             error.textContent = '';
-            overlay.classList.remove('show');
-            document.getElementById('patrolPassword').value = '';
-            updatePatrolOfficerBadge();
-            switchTab('patrol');
-            applyPatrolDefaultNow();
+            submitBtn.disabled = true;
+            submitBtn.textContent = '登入驗證中…';
+            try {
+                const data = await patrolCodeApi({ action: 'patrolLogin', code });
+                if (!data || !data.success || !data.officer) {
+                    error.textContent = (data && data.message) || '代碼錯誤，請確認後重新輸入。';
+                    input.select();
+                    return;
+                }
+                patrolAuthenticated = true;
+                currentPatrolOfficer = data.officer;
+                overlay.classList.remove('show');
+                input.value = '';
+                updatePatrolOfficerBadge();
+                switchTab('patrol');
+                applyPatrolDefaultNow();
+            } catch (err) {
+                console.error('巡堂代碼驗證失敗:', err);
+                error.textContent = '無法連線驗證代碼，請確認網路後再試一次。';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '登入巡堂查詢';
+            }
         });
     }
     updatePatrolOfficerBadge();
@@ -661,6 +696,28 @@ function updatePatrolOfficerBadge() {
     }
     badge.textContent = currentPatrolOfficer ? `巡堂人員：${currentPatrolOfficer}` : '巡堂人員：尚未登入';
 
+    let actions = document.getElementById('patrolHeaderActions');
+    if (!actions) {
+        actions = document.createElement('div');
+        actions.id = 'patrolHeaderActions';
+        actions.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+        bar.appendChild(actions);
+    }
+
+    let changeBtn = document.getElementById('patrolCodeChangeBtn');
+    if (!changeBtn) {
+        changeBtn = document.createElement('button');
+        changeBtn.id = 'patrolCodeChangeBtn';
+        changeBtn.type = 'button';
+        changeBtn.textContent = '🔑 更改代碼';
+        changeBtn.style.cssText = 'border:2px solid #0284c7;border-radius:9px;padding:9px 18px;background:#fff;color:#0284c7;font-size:16px;font-weight:700;cursor:pointer;';
+        changeBtn.addEventListener('click', openPatrolCodeChange);
+        actions.appendChild(changeBtn);
+    }
+    changeBtn.disabled = !patrolAuthenticated;
+    changeBtn.style.opacity = patrolAuthenticated ? '1' : '.55';
+    changeBtn.style.cursor = patrolAuthenticated ? 'pointer' : 'not-allowed';
+
     let queryBtn = document.getElementById('patrolLogQueryBtn');
     if (!queryBtn) {
         queryBtn = document.createElement('button');
@@ -669,7 +726,7 @@ function updatePatrolOfficerBadge() {
         queryBtn.textContent = '📋 巡堂紀錄查詢';
         queryBtn.style.cssText = 'border:2px solid #0284c7;border-radius:9px;padding:9px 18px;background:#fff;color:#0284c7;font-size:16px;font-weight:700;cursor:pointer;';
         queryBtn.addEventListener('click', openPatrolLogQuery);
-        bar.appendChild(queryBtn);
+        actions.appendChild(queryBtn);
     }
     queryBtn.disabled = !patrolAuthenticated;
     queryBtn.style.opacity = patrolAuthenticated ? '1' : '.55';
@@ -683,6 +740,110 @@ function openPatrolAuth() {
     if (error) error.textContent = '';
     if (overlay) overlay.classList.add('show');
     document.getElementById('patrolPassword')?.focus();
+}
+
+/* 巡堂人員更改自己的登入代碼（英數字4–6碼，不分大小寫） */
+function ensurePatrolCodeChangeUI() {
+    ensurePatrolAuthUI();
+    if (document.getElementById('patrolCodeChangeOverlay')) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'patrolCodeChangeOverlay';
+    overlay.innerHTML = `
+        <form id="patrolCodeChangeCard" autocomplete="off">
+            <h3>更改巡堂登入代碼</h3>
+            <p id="patrolCodeChangeOfficer"></p>
+            <label for="patrolCurrentCode">目前代碼</label>
+            <input id="patrolCurrentCode" class="patrol-code-input" type="password" maxlength="6"
+                pattern="[A-Za-z0-9]{4,6}" placeholder="目前代碼" autocomplete="off"
+                autocapitalize="characters" spellcheck="false" required>
+            <label for="patrolNewCode">新代碼（英數字4–6碼）</label>
+            <input id="patrolNewCode" class="patrol-code-input" type="password" maxlength="6"
+                pattern="[A-Za-z0-9]{4,6}" placeholder="新代碼" autocomplete="off"
+                autocapitalize="characters" spellcheck="false" required>
+            <label for="patrolNewCodeConfirm">再次輸入新代碼</label>
+            <input id="patrolNewCodeConfirm" class="patrol-code-input" type="password" maxlength="6"
+                pattern="[A-Za-z0-9]{4,6}" placeholder="再次輸入新代碼" autocomplete="off"
+                autocapitalize="characters" spellcheck="false" required>
+            <div id="patrolCodeChangeError" role="alert"></div>
+            <div id="patrolCodeChangeSuccess" role="status"></div>
+            <button id="patrolCodeChangeSubmit" type="submit">確認更改</button>
+            <button id="patrolCodeChangeCancel" type="button">取消</button>
+        </form>`;
+    document.body.appendChild(overlay);
+
+    const close = () => {
+        overlay.classList.remove('show');
+        ['patrolCurrentCode', 'patrolNewCode', 'patrolNewCodeConfirm']
+            .forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('patrolCodeChangeError').textContent = '';
+        document.getElementById('patrolCodeChangeSuccess').textContent = '';
+        const submitBtn = document.getElementById('patrolCodeChangeSubmit');
+        submitBtn.disabled = false;
+        submitBtn.textContent = '確認更改';
+    };
+    document.getElementById('patrolCodeChangeCancel').addEventListener('click', close);
+
+    document.getElementById('patrolCodeChangeCard').addEventListener('submit', async event => {
+        event.preventDefault();
+        const error = document.getElementById('patrolCodeChangeError');
+        const success = document.getElementById('patrolCodeChangeSuccess');
+        const submitBtn = document.getElementById('patrolCodeChangeSubmit');
+        const currentCode = normalizePatrolCode(document.getElementById('patrolCurrentCode').value);
+        const newCode = normalizePatrolCode(document.getElementById('patrolNewCode').value);
+        const confirmCode = normalizePatrolCode(document.getElementById('patrolNewCodeConfirm').value);
+        error.textContent = '';
+        success.textContent = '';
+        if (!isValidPatrolCode(currentCode) || !isValidPatrolCode(newCode)) {
+            error.textContent = '代碼格式不正確，請輸入英數字4–6碼。';
+            return;
+        }
+        if (newCode !== confirmCode) {
+            error.textContent = '兩次輸入的新代碼不一致，請重新輸入。';
+            document.getElementById('patrolNewCodeConfirm').select();
+            return;
+        }
+        if (newCode === currentCode) {
+            error.textContent = '新代碼不可與目前代碼相同。';
+            return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = '更改中…';
+        try {
+            const data = await patrolCodeApi({
+                action: 'changePatrolCode',
+                officer: currentPatrolOfficer,
+                currentCode,
+                newCode
+            });
+            if (!data || !data.success) {
+                error.textContent = (data && data.message) || '更改失敗，請確認後再試一次。';
+                return;
+            }
+            ['patrolCurrentCode', 'patrolNewCode', 'patrolNewCodeConfirm']
+                .forEach(id => { document.getElementById(id).value = ''; });
+            success.textContent = '✅ 代碼已更改，下次登入請使用新代碼。';
+            submitBtn.textContent = '已完成';
+            setTimeout(close, 1600);
+        } catch (err) {
+            console.error('更改巡堂代碼失敗:', err);
+            error.textContent = '無法連線更改代碼，請確認網路後再試一次。';
+        } finally {
+            submitBtn.disabled = false;
+            if (submitBtn.textContent === '更改中…') submitBtn.textContent = '確認更改';
+        }
+    });
+}
+
+function openPatrolCodeChange() {
+    if (!patrolAuthenticated || !currentPatrolOfficer) {
+        alert('請先登入巡堂人員帳號。');
+        return;
+    }
+    ensurePatrolCodeChangeUI();
+    document.getElementById('patrolCodeChangeOfficer').textContent =
+        `目前登入：${currentPatrolOfficer}。更改後，下次登入請使用新代碼。`;
+    document.getElementById('patrolCodeChangeOverlay').classList.add('show');
+    document.getElementById('patrolCurrentCode')?.focus();
 }
 
 function switchTab(tab) {
