@@ -20,6 +20,9 @@ const CONFIG = {
     // ── 綁課資料路徑 ───────────────────────────────────────
     LOCKED_COURSES_URL: './locked_courses.json',
 
+    // ── 請假排代寫入後端（Apps Script 網頁應用程式 URL，部署後填入） ──
+    LEAVE_API_URL: 'https://script.google.com/macros/s/AKfycbwDhKPuJq7msCLcSf1c7lsQk-Sjn6odN8W2HWGezqHA0dgOQIxrYvolgXkg1Ko9l2-P1g/exec',
+
     // ── 節次時間表 ─────────────────────────────────────────
     PERIOD_TIMES: {
         0: { start: '07:35', end: '08:10' }, // 早自習

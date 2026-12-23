@@ -6,9 +6,9 @@
     <title>課表查詢系統</title> <!-- 設定瀏覽器分頁標籤顯示的網頁標題 -->
     
     <!-- iPhone / iPad 加入主畫面書籤圖示設定 --> <!-- 說明區塊：iOS 裝置桌面圖示設定 -->
-    <link rel="apple-touch-icon" sizes="180x180" href="網站LOGO.png"> <!-- 指定 iOS 加入主畫面時使用的 180x180 圖示 -->
+    <link rel="apple-touch-icon" sizes="180x180" href="https://lcc1016.github.io/115class_serch_patrolling_recoded/%E7%B6%B2%E7%AB%99LOGO.png"> <!-- 指定 iOS 加入主畫面時使用的 180x180 圖示 -->
     <!-- 網頁標籤頁 Favicon 設定 --> <!-- 說明區塊：瀏覽器分頁圖示設定 -->
-    <link rel="icon" type="image/png" href="網站LOGO.png"> <!-- 指定瀏覽器頁籤顯示的 PNG 小圖示 -->
+    <link rel="icon" type="image/png" href="https://lcc1016.github.io/115class_serch_patrolling_recoded/%E7%B6%B2%E7%AB%99LOGO.png"> <!-- 指定瀏覽器頁籤顯示的 PNG 小圖示 -->
     
     <link rel="stylesheet" href="style.css"> <!-- 引入全域主要的 CSS 樣式表檔案 -->
 </head> <!-- 頭部設定區塊結束 -->
@@ -26,7 +26,7 @@
         <div class="login-card"> <!-- 登入卡片主外框容器 -->
             <div class="login-header"> <!-- 登入卡片標頭區（包含校徽與系統名稱） -->
                 <!-- 保留原頁面校徽 logo.png --> <!-- 說明區塊：校徽圖示說明 -->
-                <img src="logo.png" alt="校徽" class="school-logo"> <!-- 顯示民雄國中校徽圖片 -->
+                <img src="https://lcc1016.github.io/115class_serch_patrolling_recoded/logo.png" alt="校徽" class="school-logo"> <!-- 顯示民雄國中校徽圖片 -->
                 <div class="title-group"> <!-- 系統標題文字群組容器 -->
                     <h1 class="system-title">民雄國中<br>課表查詢系統</h1> <!-- 系統主標題（含換行） -->
                     <p class="system-subtitle">請選擇學期並登入查詢</p> <!-- 系統副標題提示文字 -->
@@ -71,7 +71,7 @@
                 <div class="top-row"> <!-- 頂部列第一行：當前學期、附加按鈕與登出按鈕 -->
                     <div style="display: flex; gap: 8px; align-items: center;"> <!-- 左側學期標籤與第八節按鈕群組容器 -->
                         <span id="currentSemester" class="semester-badge"></span> <!-- 顯示當前選擇學期的膠囊標籤 -->
-                        <button type="button" class="badge-btn badge-p8" onclick="openImageWindow('11501_8.jpg')"> <!-- 點擊彈出第八節開班表圖片的膠囊按鈕 -->
+                        <button type="button" class="badge-btn badge-p8" onclick="openImageWindow('https://lcc1016.github.io/115class_serch_patrolling_recoded/11501_8.jpg')"> <!-- 點擊彈出第八節開班表圖片的膠囊按鈕 -->
                             📊 第八節開班表 <!-- 按鈕文字 -->
                         </button> <!-- 第八節按鈕結束 -->
                     </div> <!-- 左側群組容器結束 -->
@@ -90,6 +90,7 @@
             <div class="tab-header" style="margin-top: 15px;"> <!-- 查詢模式切換頁籤 (Tab) 標頭容器 -->
                 <button id="tabClass" class="tab-btn active" onclick="switchTab('class')">班級課表查詢</button> <!-- 切換至「班級查詢」模式的頁籤按鈕 -->
                 <button id="tabTeacher" class="tab-btn" onclick="switchTab('teacher')">教師課表查詢</button> <!-- 切換至「教師查詢」模式的頁籤按鈕 -->
+                <button id="tabLeave" class="tab-btn" onclick="switchTab('leave')">請假排代建議</button>
                 <button id="tabPatrol" class="tab-btn" onclick="switchTab('patrol')">巡堂課表查詢</button>
             </div> <!-- 頁籤標頭結束 -->
             
@@ -162,6 +163,92 @@
                 <div id="patrolError" class="error-msg"></div>
                 <button class="btn btn-primary btn-block mt-3" onclick="submitPatrolQuery()">查詢巡堂課表</button>
             </div>
+
+            <!-- 請假排代建議 Tab -->
+            <div id="panelLeave" class="tab-panel hidden">
+                <div class="query-grid-2">
+                    <div class="form-group">
+                        <label for="leaveDate" class="grade-label grade-7">請假日期</label>
+                        <div class="leave-date-row">
+                            <input type="date" id="leaveDate" class="form-control" onchange="onLeaveDateChange()">
+                            <span id="leaveWeekday" class="leave-weekday"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="query-grid-2" style="margin-top: 16px;">
+                    <div class="form-group">
+                        <label for="leaveSubjectSelect">任教科目</label>
+                        <input id="leaveSubjectSelect" class="form-control" list="leaveSubjectOptions" placeholder="選擇或輸入科目" onchange="onLeaveSubjectChange()">
+                        <datalist id="leaveSubjectOptions"></datalist>
+                    </div>
+                    <div class="form-group">
+                        <label for="leaveTeacherSelect">請假教師</label>
+                        <input id="leaveTeacherSelect" class="form-control" list="leaveTeacherOptions" placeholder="選擇或輸入教師" onchange="renderLeaveSuggestion()">
+                        <datalist id="leaveTeacherOptions"></datalist>
+                        <datalist id="leaveAllTeachersOptions"></datalist>
+                    </div>
+                </div>
+                <div class="query-grid" style="margin-top: 16px;">
+                    <div class="form-group">
+                        <label for="leaveTypeInput">假別</label>
+                        <input id="leaveTypeInput" class="form-control" list="leaveTypeOptions" placeholder="選擇或輸入假別" onchange="onLeaveOptionChange()">
+                        <datalist id="leaveTypeOptions"></datalist>
+                    </div>
+                    <div class="form-group">
+                        <label>代課／調課</label>
+                        <div class="leave-action-toggle">
+                            <button type="button" id="leaveActionSub" class="btn leave-action-btn active" onclick="setLeaveAction('代課')">代課</button>
+                            <button type="button" id="leaveActionSwap" class="btn leave-action-btn" onclick="setLeaveAction('調課')">調課</button>
+                        </div>
+                        <input type="hidden" id="leaveActionInput" value="代課">
+                    </div>
+                    <div class="form-group">
+                        <label for="leaveActingTutorInput">代導（請假人員是導師時填）</label>
+                        <input id="leaveActingTutorInput" class="form-control" list="leaveAllTeachersOptions" placeholder="手動輸入代導教師">
+                    </div>
+                    <div class="form-group">
+                        <label for="leaveFeeInput">代課費</label>
+                        <input id="leaveFeeInput" class="form-control" list="leaveFeeOptions" placeholder="依假別自動判定" onchange="onLeaveOptionChange()">
+                        <datalist id="leaveFeeOptions"><option value="公費"></option><option value="自費"></option></datalist>
+                    </div>
+                </div>
+                <div class="leave-staging">
+                    <div class="leave-staging-head">
+                        <span id="leaveStagingTitle">暫存排代紀錄（0 筆）</span>
+                        <span class="leave-staging-btns staging-grid">
+                            <span></span>
+                            <button class="btn btn-primary onekey-btn" onclick="printAllSheets()">一鍵列印</button>
+                            <span></span>
+                            <button class="btn btn-secondary" onclick="addNewLeaveRecord()">＋ 新增請假</button>
+                            <span class="print-group"><span class="print-group-label">代課列印</span><span class="print-group-btns">
+                                <button class="btn btn-secondary" onclick="printLeaveSheets()">請假排代單</button>
+                                <button class="btn btn-secondary" onclick="printSubSheets()">老師代課單</button>
+                            </span></span>
+                            <span class="print-group"><span class="print-group-label">調課列印</span><span class="print-group-btns">
+                                <button class="btn btn-secondary" onclick="printLeaveSwapSheets()">請假調課單</button>
+                                <button class="btn btn-secondary" onclick="printSwapSheets()">老師調課單</button>
+                            </span></span>
+                            <span class="finish-cell"><button class="btn btn-primary finish-btn" onclick="finishLeaveArrangement(false)">作業完成<br>寫入寄信</button></span>
+                        </span>
+                    </div>
+                    <div id="leaveStagingBody" class="table-responsive"></div>
+                </div>
+                <div class="leave-staging leave-reassign">
+                    <div class="leave-staging-head">
+                        <span>已排代查詢／退單重排</span>
+                        <span class="leave-staging-btns">
+                            <input type="date" id="reassignDate" class="form-control" style="width:auto">
+                            <input type="text" id="reassignTeacher" class="form-control" style="width:130px" placeholder="代課教師" list="leaveAllTeachersOptions">
+                            <button class="btn btn-secondary" onclick="queryAssignedRecords()">查詢已排代</button>
+                        </span>
+                    </div>
+                    <div id="reassignBody" class="table-responsive"></div>
+                    <div id="reassignSuggest"></div>
+                </div>
+                <div id="leaveError" class="error-msg"></div>
+                <div id="leaveDayTitle" class="leave-day-title"></div>
+                <div id="leaveResult" class="table-responsive"></div>
+            </div>
         </div> <!-- 查詢卡片外框結束 -->
     </div> <!-- 查詢面板視圖結束 -->
     
@@ -202,5 +289,6 @@
     <!-- 腳本引入 --> <!-- 說明區塊：引入系統 JS 檔案 -->
     <script src="config.js"></script> <!-- 引入系統全域設定檔（如：資料版本、路徑等） -->
     <script src="app.js"></script> <!-- 引入系統核心邏輯與 API 互動 JS 腳本 -->
+<div id="leavePrintArea"></div>
 </body> <!-- 網頁內容區塊結束 -->
 </html> <!-- HTML 文件結束 -->
