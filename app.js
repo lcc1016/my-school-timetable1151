@@ -305,6 +305,8 @@ async function fetchAndParseCSV(semLabel) {
 
     let csvUrl = './teacher_11501.csv'; 
     let jsonUrl = './homerooms_11501.json'; 
+    let lockUrl = './locked_courses_11501.json'; 
+    let lockP8Url = './8locked_courses_11501.json'; 
 
     if (typeof CONFIG !== 'undefined' && CONFIG.SEMESTERS && semLabel && CONFIG.SEMESTERS[semLabel]) { 
         const semObj = CONFIG.SEMESTERS[semLabel]; 
@@ -313,6 +315,9 @@ async function fetchAndParseCSV(semLabel) {
         } else if (typeof semObj === 'object') { 
             csvUrl = semObj.csv || csvUrl; 
             jsonUrl = semObj.homerooms || jsonUrl; 
+            lockUrl = semObj.locked || lockUrl; 
+            lockP8Url = semObj.lockedP8 || lockP8Url; 
+            currentP8Image = semObj.p8Image || ''; 
         } 
     } 
 
@@ -333,14 +338,12 @@ async function fetchAndParseCSV(semLabel) {
             else homeroomData = {}; 
         } catch (e) { homeroomData = {}; } 
 
-        let lockUrl = (typeof CONFIG !== 'undefined' && CONFIG.LOCKED_COURSES_URL) ? CONFIG.LOCKED_COURSES_URL : './locked_courses.json'; 
         try { 
             const lockRes = await fetch(lockUrl); 
             if (lockRes.ok) lockedData = await lockRes.json(); 
             else lockedData = {}; 
         } catch (e) { lockedData = {}; } 
 
-        let lockP8Url = (typeof CONFIG !== 'undefined' && CONFIG.LOCKED_COURSES_P8_URL) ? CONFIG.LOCKED_COURSES_P8_URL : './8locked_courses.json'; 
         try { 
             const lockP8Res = await fetch(lockP8Url); 
             if (lockP8Res.ok) lockedDataP8 = await lockP8Res.json(); 
@@ -2568,6 +2571,11 @@ document.addEventListener('DOMContentLoaded', () => {
     } 
 }); 
 
+let currentP8Image = ''; 
+function openSemesterP8Image() { 
+    if (currentP8Image) openImageWindow(currentP8Image); 
+    else alert('這個學期還沒有第八節開班表。'); 
+} 
 function openImageWindow(imgUrl) { 
     const width = 900; 
     const height = 700; 

@@ -10,15 +10,20 @@ const CONFIG = {
     SCHOOL_NAME: '民雄國中',
 
     // ── 學期與資料來源設定 ─────────────────────────────────
+    // 每個學期的資料檔都帶學期別，選單切換學期時整組跟著換。
+    // 新學期上線時照 115-1 的格式加一組（檔名改 11502），並把資料檔放進專案根目錄：
+    // '115-2': { csv: './teacher_11502.csv', homerooms: './homerooms_11502.json',
+    //            locked: './locked_courses_11502.json', lockedP8: './8locked_courses_11502.json',
+    //            p8Image: './11502_8.jpg' }
     SEMESTERS: {
         '115-1': {
             csv: './teacher_11501.csv',
-            homerooms: './homerooms_11501.json'
+            homerooms: './homerooms_11501.json',
+            locked: './locked_courses_11501.json',
+            lockedP8: './8locked_courses_11501.json',
+            p8Image: 'https://lcc1016.github.io/115class_serch_patrolling_recoded/11501_8.jpg'
         }
     },
-
-    // ── 綁課資料路徑 ───────────────────────────────────────
-    LOCKED_COURSES_URL: './locked_courses.json',
 
     // ── 請假排代寫入後端（Apps Script 網頁應用程式 URL，部署後填入） ──
     LEAVE_API_URL: 'https://script.google.com/macros/s/AKfycbwDhKPuJq7msCLcSf1c7lsQk-Sjn6odN8W2HWGezqHA0dgOQIxrYvolgXkg1Ko9l2-P1g/exec',
