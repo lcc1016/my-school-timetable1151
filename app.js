@@ -2508,7 +2508,7 @@ function closeSubModal(event) {
 
 /* ── 安全轉義工具函式 ─────────────────────────────────────── */ 
 function escText(str) { 
-    return (str || '')
+    return String(str ?? '')
         .replace(/&/g, "&amp;") 
         .replace(/</g, "&lt;") 
         .replace(/>/g, "&gt;"); 
