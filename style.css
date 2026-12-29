@@ -1388,3 +1388,21 @@ label[for="leaveTeacherSelect"] {
 
 .auth-close{position:absolute;top:10px;right:12px;border:0;background:transparent;font-size:1.25rem;color:#64748b;cursor:pointer;line-height:1;padding:4px}
 .auth-close:hover{color:#0f172a}
+
+/* 手機請假排代修正 (2026-12-29) */
+@media(max-width:760px){
+  .staging-grid{grid-template-columns:1fr;gap:8px}
+  .staging-grid .onekey-btn{grid-column:1/2;margin:0;letter-spacing:8px;text-indent:8px;font-size:1.1rem;padding:12px}
+  .staging-grid>.btn{margin:0}
+  .staging-grid .print-group{grid-column:1/2;height:auto;padding:0}
+  .staging-grid .print-group-label{font-size:1rem}
+  .staging-grid .finish-cell{height:auto;padding:0}
+  .staging-grid .finish-btn{height:auto;padding:12px;font-size:1.05rem}
+  .schedule-table.leave-table th:not(.th-period),.schedule-table.leave-table td:not(.td-period){width:auto!important;padding:4px 2px!important}
+  .leave-table th:nth-child(1){width:13%!important}
+  .leave-table th:nth-child(2){width:23%!important}
+  .leave-table th:nth-child(3),.leave-table th:nth-child(4){width:32%!important}
+  .leave-tags{grid-template-columns:1fr}
+  .leave-table{font-size:.88rem}
+  .swap-table th:not(.th-period),.swap-table td:not(.td-period){width:calc((100% - 3ch)/5)!important}
+}

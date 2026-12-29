@@ -183,7 +183,7 @@
                     </div>
                     <div class="form-group">
                         <label for="leaveTeacherSelect">請假教師</label>
-                        <input id="leaveTeacherSelect" class="form-control" list="leaveTeacherOptions" placeholder="選擇或輸入教師" onchange="renderLeaveSuggestion()">
+                        <input id="leaveTeacherSelect" class="form-control" list="leaveTeacherOptions" placeholder="選擇或輸入教師" onchange="onLeaveTeacherChange()" oninput="if(scheduleData.some(r=>r.teachername===this.value.trim()))onLeaveTeacherChange()">
                         <datalist id="leaveTeacherOptions"></datalist>
                         <datalist id="leaveAllTeachersOptions"></datalist>
                     </div>
@@ -244,6 +244,23 @@
                     </div>
                     <div id="reassignBody" class="table-responsive"></div>
                     <div id="reassignSuggest"></div>
+                </div>
+                <div class="leave-staging">
+                    <div class="leave-staging-head">
+                        <span>月份調代課資料匯出</span>
+                        <span class="leave-staging-btns">
+                            <label style="font-weight:700;color:#92400e">學年-月份
+                                <select id="exportMonth" class="form-control" style="width:140px;display:inline-block"></select>
+                            </label>
+                            <button class="btn btn-secondary" onclick="queryExportMonth()">查詢該月筆數</button>
+                        </span>
+                    </div>
+                    <div id="exportMonthInfo" style="margin-top:10px;color:#475569">選月份後先查詢筆數，再匯出。</div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:12px">
+                        <button class="btn btn-primary" style="padding:16px;display:block;text-align:center" onclick="exportMonthExcel()">匯出 EXCEL<div style="font-size:.85em;font-weight:400;margin-top:4px">資料庫 A–Q 欄登記資料</div></button>
+                        <button class="btn btn-primary" style="padding:16px;display:block;text-align:center" onclick="exportMonthPdf('leave')">匯出 PDF（請假教師）<div style="font-size:.85em;font-weight:400;margin-top:4px">每位請假教師一張調代課單</div></button>
+                        <button class="btn btn-primary" style="padding:16px;display:block;text-align:center" onclick="exportMonthPdf('sub')">匯出 PDF（代／調課教師）<div style="font-size:.85em;font-weight:400;margin-top:4px">每位代課、調課教師一張通知單</div></button>
+                    </div>
                 </div>
                 <div id="leaveError" class="error-msg"></div>
                 <div id="leaveDayTitle" class="leave-day-title"></div>
