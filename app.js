@@ -1642,6 +1642,7 @@ function initLeavePanel() {
         [...new Set(scheduleData.map(r => r.teachername).filter(Boolean))].sort()
             .forEach(t => { const o = document.createElement('option'); o.value = t; tDl.appendChild(o); });
     }
+    loadActingTutors();
     syncLeaveActionButtons();
     renderLeaveStaging();
     renderLeaveSuggestion();
@@ -1658,6 +1659,21 @@ function onLeaveDateChange() {
     renderLeaveSuggestion();
 }
 
+let actingTutorMap = {};
+async function loadActingTutors() {
+    try {
+        const code = sessionStorage.getItem('leaveOfficerCode') || '';
+        const r = await leaveAuthApi({ action: 'actingTutors', code });
+        if (r && r.success) actingTutorMap = r.actingTutors || {};
+    } catch (e) { /* 讀不到就手動填 */ }
+}
+function autoFillActingTutor(teacher) {
+    const el = document.getElementById('leaveActingTutorInput');
+    if (!el || !teacher) return;
+    const isTutor = Object.values(homeroomData).includes(teacher);
+    if (isTutor && actingTutorMap[teacher]) el.value = actingTutorMap[teacher];
+    else if (!isTutor) el.value = '';
+}
 function onLeaveTeacherChange() {
     const teacherSel = document.getElementById('leaveTeacherSelect');
     const subjSel = document.getElementById('leaveSubjectSelect');
@@ -1685,6 +1701,7 @@ function onLeaveTeacherChange() {
             if (main) subjSel.value = main[0];
         }
     }
+    autoFillActingTutor(teacherSel.value.trim());
     renderLeaveSuggestion();
 }
 
@@ -2031,12 +2048,23 @@ async function finishLeaveArrangement(doPrint) {
         setTimeout(() => document.body.classList.remove('printing-leave'), 500);
     }
     try {
-        const resp = await fetch(CONFIG.LEAVE_API_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ code, sendMail: true, records: leaveStaging })
-        });
-        const result = await resp.json();
+        const editRecs = leaveStaging.filter(r => r.editRow);
+        const newRecs = leaveStaging.filter(r => !r.editRow);
+        let result = { success: true, message: '' };
+        if (editRecs.length) {
+            result = await leaveApiPost({ action: 'updateRecords', records: editRecs, sendMail: true });
+            if (!result.success) { alert('❌ ' + result.message + '\n\n暫存紀錄保留，可修正後再按一次。'); return; }
+        }
+        if (newRecs.length) {
+            const resp = await fetch(CONFIG.LEAVE_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ code, sendMail: true, records: newRecs })
+            });
+            const r2 = await resp.json();
+            if (!r2.success) { alert('❌ ' + r2.message + '\n\n暫存紀錄保留，可修正後再按一次。'); return; }
+            result.message = (result.message ? result.message + '\n' : '') + r2.message;
+        }
         if (result.success) {
             leaveStaging = [];
             saveLeaveStaging(); renderLeaveStaging(); renderLeaveSuggestion();
@@ -2049,7 +2077,7 @@ async function finishLeaveArrangement(doPrint) {
     }
 }
 
-/* ── 已排代查詢／退單重排 ── */
+/* ── 已排代查詢／編輯（2026-12-29 取代退單重排） ── */
 let reassignRecords = [];
 async function leaveApiPost(payload) {
     const code = sessionStorage.getItem('leaveOfficerCode') || '';
@@ -2085,10 +2113,20 @@ async function queryAssignedRecords() {
             <td><strong>${escText(r.subTeacher)}</strong></td><td>${escText(r.tutor)}</td>
             <td>${r.printed ? '<span class="leave-printed">✓ 已列印</span>' : '<span class="leave-none">未列印</span>'}</td>
             <td>${escText(r.changeLog || '')}</td>
-            <td><button class="btn btn-secondary btn-sm" onclick="startReassign(${i})">退單重排</button></td></tr>`).join('') +
+            <td><button class="btn btn-secondary btn-sm" onclick="editAssignedRecord(${i})">✏️ 編輯</button></td></tr>`).join('') +
             '</tbody></table>';
     } catch (err) { body.innerHTML = `<p class="leave-none">❌ ${escText(err.message)}</p>`; }
 }
+
+function editAssignedRecord(i) {
+    const r = reassignRecords[i];
+    if (leaveStaging.some(x => x.editRow === r.row)) { alert('這筆已在暫存區編輯中。'); return; }
+    leaveStaging.push({ ...r, editRow: r.row, printed: 0 });
+    saveLeaveStaging(); renderLeaveStaging();
+    document.querySelector('.leave-staging')?.scrollIntoView({ behavior: 'smooth' });
+    alert('已載入暫存區編輯，修改後列印，再按「作業完成 寫入寄信」更新原紀錄。');
+}
+
 function startReassign(i) {
     const r = reassignRecords[i];
     const dayIdx = '一二三四五'.indexOf(r.weekday);
@@ -2144,8 +2182,8 @@ function renderLeaveStaging() {
     leaveStaging.forEach((r, i) => {
         const conflict = leaveStaging.some((x, j) => j !== i && x.subTeacher === r.subTeacher &&
             x.month === r.month && x.day === r.day && String(x.period) === String(r.period));
-        html += `<tr${conflict ? ' class="leave-stage-conflict"' : ''}>
-            <td>${escText(r.leaveTeacher)}</td>
+        html += `<tr${conflict ? ' class="leave-stage-conflict"' : r.editRow ? ' style="background:#f5f3ff"' : ''}>
+            <td>${escText(r.leaveTeacher)}${r.editRow ? '<br><span style="background:#7c3aed;color:#fff;border-radius:999px;padding:1px 8px;font-size:.8rem;font-weight:700">✏️ 編輯中</span>' : ''}</td>
             <td>${r.month}/${r.day}(${escText(r.weekday)})</td>
             <td>第${escText(String(r.period))}節</td>
             <td>${escText(r.grade)}年${escText(r.classNum)}班</td>
