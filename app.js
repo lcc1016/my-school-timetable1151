@@ -2230,8 +2230,7 @@ function buildLeavePrintHtml(records) {
         const monday = mondayOf(first);
         const dateHead = [0,1,2,3,4].map(i => {
             const d = new Date(monday); d.setDate(d.getDate() + i);
-            return list.some(r => recDate(r).toDateString() === d.toDateString())
-                ? `${d.getMonth() + 1}/${d.getDate()}` : '';
+            return `${d.getMonth() + 1}/${d.getDate()}`;
         });
         const cell = (dow, period) => {
             const r = list.find(x => '一二三四五'[dow] === x.weekday && String(x.period) === String(period));
@@ -2245,8 +2244,8 @@ function buildLeavePrintHtml(records) {
             <div class="lp-title">嘉義縣立民雄國民中學 ${schoolYear} 學年度${sem}排代單</div>
             <div class="lp-teacher">教師：${escText(teacher)}　${escText(leaveType)}—(自 ${first.getMonth() + 1} 月 ${first.getDate()} 日至 ${last.getMonth() + 1} 月 ${last.getDate()} 日止)</div>
             <table class="lp-table"><thead>
-            <tr><th class="lp-corner">科目 班級 星期</th>${dateHead.map(d => `<th>${d}</th>`).join('')}</tr>
-            <tr><th></th>${['一','二','三','四','五'].map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>
+            <tr><th class="lp-corner">日期</th>${dateHead.map(d => `<th>${d}</th>`).join('')}</tr>
+            <tr><th class="lp-corner">星期</th>${['一','二','三','四','五'].map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>
             ${[0,1,2,3,4].map(rowHtml).join('')}
             <tr><td colspan="6" class="lp-lunch">午　休</td></tr>
             ${[5,6,7,8].map(rowHtml).join('')}

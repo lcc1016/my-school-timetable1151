@@ -1406,3 +1406,10 @@ label[for="leaveTeacherSelect"] {
   .leave-table{font-size:.88rem}
   .swap-table th:not(.th-period),.swap-table td:not(.td-period){width:calc((100% - 3ch)/5)!important}
 }
+/* 排代單表格窄一點、拉長一點 (2026-12-30) */
+.lp-leave-half{width:44%}
+.lp-leave-half .lp-cell{height:46px!important}
+.lp-leave-half{width:47.5%}
+.lp-leave-half .lp-cell{height:62px!important}
+.lp-leave-half .lp-table th{height:24px}
+.lp-leave-half .lp-cell{height:52px!important}
